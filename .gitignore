@@ -1,0 +1,8 @@
+﻿node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+service-usage-report.json
+__pycache__/
+.env*
+
