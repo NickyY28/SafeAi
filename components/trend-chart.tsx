@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader } from "./ui/card";
@@ -17,11 +17,18 @@ const metrics = {
 
 export function TrendChart({ data, metric }: { data: UsageResponse["daily"]; metric: Metric }) {
   const { title, color, format, tick } = metrics[metric];
+  const latest = [...data].reverse().find(row => row[metric] !== null);
   return (
     <Card aria-label={title + " trend"} className="min-w-0">
-      <CardHeader><h3 className="text-sm font-semibold">{title}</h3></CardHeader>
+      <CardHeader>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {latest && <p className="mt-1 flex items-baseline gap-2">
+          <strong className="text-xl tabular-nums">{format(Number(latest[metric]))}</strong>
+          <span className="text-xs text-slate-600">{shortDay(latest.date)}</span>
+        </p>}
+      </CardHeader>
       <CardContent className="pt-4">
-        {data.some(row => row[metric] !== null) ? (
+        {latest ? (
           <div className="h-44 min-w-0">
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={data} margin={{ top: 5, right: 8, bottom: 0, left: 0 }}>

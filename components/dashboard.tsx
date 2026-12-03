@@ -1,11 +1,11 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ServiceTable } from "./service-table";
 import { TrendChart } from "./trend-chart";
 import { UsageAlerts } from "./usage-alerts";
 import { Card, CardContent, CardHeader } from "./ui/card";
-import { count, percent, usd } from "./usage-format";
+import { count, percent, shortDay, usd } from "./usage-format";
 import type { UsageResponse } from "./usage-types";
 
 const emptyFilters = { service: "", startDate: "", endDate: "" };
@@ -54,6 +54,12 @@ export function Dashboard() {
     updateQuery(params.toString());
   }
 
+  function review(service: string, startDate: string, endDate: string) {
+    const filters = { service, startDate, endDate };
+    setDraft(filters);
+    updateQuery(new URLSearchParams(filters).toString());
+  }
+
   const data = state.status === "ready" ? state.data : null;
   return (
     <main className="mx-auto max-w-7xl px-4 py-7 md:px-8 md:py-10">
@@ -97,7 +103,12 @@ export function Dashboard() {
       )}
       {data && <div className="space-y-5">
         {data.empty ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm">No usage records match these filters.</p> : (
-          <div className="grid gap-4 sm:grid-cols-3" aria-label="Key metrics">
+          <section aria-label="Key metrics">
+            <p className="mb-2 text-sm text-slate-600">
+              {shortDay(data.daily[0].date)}?{shortDay(data.daily[data.daily.length - 1].date)}
+              {" ? "}{data.services.length} {data.services.length === 1 ? "service" : "services"}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-3">
             {[
               ["Total requests", count(data.totals.totalRequests)],
               ["Error rate", percent(data.totals.errorRatePct)],
@@ -108,9 +119,10 @@ export function Dashboard() {
                 <CardContent className="pt-1"><p className="text-2xl font-semibold tabular-nums">{value}</p></CardContent>
               </Card>
             ))}
-          </div>
+            </div>
+          </section>
         )}
-        <UsageAlerts data={data} />
+        <UsageAlerts data={data} onReview={review} />
         {!data.empty && <>
           <section aria-labelledby="trend-heading">
             <h2 id="trend-heading" className="mb-3 font-semibold">Daily trends</h2>
@@ -120,7 +132,7 @@ export function Dashboard() {
               <TrendChart data={data.daily} metric="meanP95Ms" />
             </div>
           </section>
-          <ServiceTable rows={data.services} />
+          <ServiceTable rows={data.services} comparisons={data.degradation.comparisons} />
         </>}
       </div>}
     </main>

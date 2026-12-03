@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { Card, CardHeader } from "./ui/card";
@@ -15,7 +15,22 @@ const columns: { key: SortKey; label: string; format: (row: Service) => string }
   { key: "validCostUsd", label: "Cost", format: row => usd(row.validCostUsd) },
 ];
 
-export function ServiceTable({ rows }: { rows: Service[] }) {
+type Comparison = UsageResponse["degradation"]["comparisons"][number];
+
+function WeeklyChange({ previous, latest }: { previous: number | null; latest: number | null }) {
+  if (previous === null || latest === null || previous === latest) return null;
+  const worse = latest > previous;
+  return (
+    <span className={worse
+      ? "rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-800"
+      : "rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800"}>
+      {worse ? "Worse" : "Improved"}
+    </span>
+  );
+}
+
+export function ServiceTable({ rows, comparisons }: { rows: Service[]; comparisons: Comparison[] }) {
+  const byService = new Map(comparisons.map(item => [item.service, item]));
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "totalRequests", ascending: false,
   });
@@ -29,7 +44,12 @@ export function ServiceTable({ rows }: { rows: Service[] }) {
   });
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="pb-4"><h2 className="font-semibold">Service performance</h2></CardHeader>
+      <CardHeader className="pb-4">
+        <h2 className="font-semibold">Service performance</h2>
+        <p className="mt-1 text-xs text-slate-600">
+          Values follow the date filter. Status compares the latest seven days with the previous seven.
+        </p>
+      </CardHeader>
       <div className="overflow-x-auto">
         <table className="w-full text-sm whitespace-nowrap">
           <thead className="bg-slate-50 text-slate-600">
@@ -50,7 +70,17 @@ export function ServiceTable({ rows }: { rows: Service[] }) {
               <tr key={row.service} className="border-t border-slate-100">
                 {columns.map(({ key, format }) => key === "service"
                   ? <th key={key} scope="row" className="px-5 py-3 text-left font-medium">{format(row)}</th>
-                  : <td key={key} className="px-5 py-3 text-right tabular-nums">{format(row)}</td>)}
+                  : <td key={key} className="px-5 py-3 text-right tabular-nums">
+                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {format(row)}
+                        {(key === "errorRatePct" || key === "meanP95Ms") && (
+                          <WeeklyChange
+                            previous={byService.get(row.service)?.previous[key] ?? null}
+                            latest={byService.get(row.service)?.latest[key] ?? null}
+                          />
+                        )}
+                      </span>
+                    </td>)}
               </tr>
             ))}
           </tbody>

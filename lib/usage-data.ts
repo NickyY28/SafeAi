@@ -1,4 +1,4 @@
-﻿import { readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { isDay, type UsageRow } from "./analytics";
 
 interface UsageReport {
@@ -30,7 +30,7 @@ function isUsageRow(value: unknown): value is UsageRow {
 
 export async function loadUsageReport(): Promise<UsageReport> {
   const path = process.env.USAGE_REPORT_PATH ?? "service-usage-report.json";
-  const report: unknown = JSON.parse(await readFile(path, "utf8"));
+  const report: unknown = JSON.parse(await readFile(/* turbopackIgnore: true */ path, "utf8"));
   if (!isObject(report) || !Array.isArray(report.records) || !report.records.every(isUsageRow) ||
       !isObject(report.audit) || !nonnegativeInteger(report.audit.duplicates_removed) ||
       !isObject(report.audit.coverage) || typeof report.audit.coverage.valid !== "boolean") {

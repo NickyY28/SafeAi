@@ -1,46 +1,34 @@
-﻿# Service usage cleaning
+# SafeAI Service Operations Dashboard
 
-Requires Python 3.10 or later and uses only the standard library. Run from this directory in PowerShell.
+- A morning dashboard for reviewing 30 days of traffic, errors, latency, and cost across eight services.
+- Three KPIs, service and date filters, daily charts, a sortable service table, and an **Inspect** action on the top alert.
+- Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui Card components, Recharts, Vitest, and a Python cleaner.
 
-```powershell
-python -B service_usage.py "$env:USERPROFILE/Downloads/service-usage.json" --output service-usage-report.json
-python -B -m unittest -v
-```
+## Run and deploy
 
-The report contains `records` and `audit`. Omit `--output` to print the report. The CLI reads the input and creates an output file exclusively, so it refuses to overwrite an existing file. Use a fresh output path for each run. For programmatic use, import `clean_records` to get a tuple of cleaned rows and audit, or call `detect_degradation` on cleaned rows.
+- Requires Node.js 20.19+ and Python 3.10+ on the build host. Set `PYTHON` if the executable has a different name.
+- Install once with `npm ci`. Run `npm run dev` and open [localhost:3000](http://localhost:3000).
+- Production uses `npm run build` followed by `npm start`. The build generates the report when needed and includes it in the API's runtime files.
+- The source is [data/service-usage.json](data/service-usage.json). The [cleaned reference](data/service-usage-cleaned.json) is used to verify the output.
+- Optional overrides are `USAGE_SOURCE_PATH` and `USAGE_REPORT_PATH`. Use a new report path to regenerate data and provide that file at runtime for custom deployments.
 
-## Cleaning and validation assumptions
+## Data cleaning
 
-- Input is a JSON array of daily rows with ISO calendar dates, service and region strings, finite numeric costs, and numeric, null, or absent `p95_ms`. Other fields are carried through. Exact duplicates match across all original fields, ignoring object key order. The first occurrence is retained. Deduplication precedes lowercasing.
-- The expected grain is one row per service per calendar day across all regions. The default roster is all normalized names and the default window is the inclusive minimum and maximum dates. Supply repeated `--service` options and `--start` and `--end` to validate against an independent roster and window, including entirely absent services or days outside the observed bounds. Coverage reports missing, repeated, and unexpected keys. An empty expectation is invalid. Invalid coverage is reported in JSON and still allows the CLI to emit results.
-- A repeated normalized service-day is an identity conflict. To infer a change, require exactly two rows at that key, exactly one expected service absent that day, two or more uncontested observed latencies for each service in the shared region, and a unique split where each row's latency fits only its proposed service's observed range. Competing proposals for the same gap are left unresolved. The row carries `service_identity_inferred`, and the audit records the original spelling, old normalized name, new name, latency, ranges, and rule. This is a heuristic based on coverage and historical latency. Unresolved rows are retained and appear in the coverage report.
-- Missing latency uses the unweighted arithmetic mean of available observed p95 values for the corrected service, across the full input window and all regions, rounded to two decimals. Contested service-days and previously imputed values do not contribute. Filled rows carry `p95_imputed`. When no mean is available the value stays missing and the audit lists the affected key. These are retrospective estimates.
-- Negative costs retain their signed values and receive `cost_flag: negative_cost_unverified`. Rows sort by date, service, then region, with input order breaking remaining ties.
-- Degradation is a p95 increase of at least 50% over the previous eligible observation for that service by default. Set `--degradation-increase` to change the fractional threshold. Missing and imputed values and contested service-days can neither trigger nor become a baseline. Comparisons can span gaps and require a positive baseline. Observed latencies on identity-corrected rows can participate.
+- Removed one exact October 12 duplicate, lowercased names, and sorted by date, service, and region.
+- Inferred that the conflicting October 19 `Payments-API` row belonged to `web-gateway`. It filled the sole service-day gap, and its 46 ms p95 fit the gateway's uncontested latency range in that region. Ambiguous conflicts stay in the audit.
+- Filled two missing p95 values with unweighted observed service means rounded to two decimals. Unresolved service-days and previously imputed values do not contribute. Values stay missing if there is no mean.
+- Preserved and flagged the October 9 `search` cost of -$130.28. The audit preserves inference and imputation metadata and validates one row per service per day.
+- All 240 generated records matched the supplied cleaned reference. The original file is unchanged.
 
-## Dataset inspection
+## API and metrics
 
-The original contains 241 rows across October 1–30, 2026. The supplied cleaned reference contains 240 rows and covers all 240 expected service-days across eight services.
+- Example request: `GET /api/usage?service=search&startDate=2026-10-24&endDate=2026-10-30`. Filters are optional, dates inclusive, and service matching case-insensitive.
+- Returns totals, daily and per-service metrics, weekly comparisons, and dataset-wide quality warnings. Invalid filters return `400`, empty results return `200` with `empty: true`, and an unavailable report returns `503`.
+- Error rate is total errors divided by total requests, with `null` for zero requests. Cost sums non-negative, unflagged amounts. Chart latency averages the available daily p95 summaries, including imputed values.
+- Weekly comparisons use the dataset's latest date and available observations across two seven-day windows. Service filters scope the comparisons. Date filters scope KPIs, charts, and table values. Repeated service-days are excluded from comparisons, and missing or imputed latency cannot affect the p95 comparison.
+- Red **Worse** means a higher error rate or p95. Green **Improved** means a lower value. Alerts rank error-rate increases first, with latency increase breaking ties.
 
-- The October 12 `payments-api` row appears twice in the original.
-- On October 19, `Payments-API` conflicts with `payments-api` after lowercasing. Its 46 ms p95 fits the observed regional range for `web-gateway` (41–52 ms), the sole missing service that day. The other row's 183 ms p95 fits the `payments-api` range (162–204 ms). The supplied reference records the same inference.
-- Missing values are filled with 427.62 ms for `media-resize` on October 5 and 97.24 ms for `auth-api` on October 15.
-- The October 9 `search` cost of −130.28 USD is preserved and flagged.
+## Checks and next improvement
 
-## Dashboard
-
-Requires Node.js 20.19 or later and Python 3.10 or later. Install dependencies once with `npm ci`, then run `npm run dev` and open http://localhost:3000. This command prepares the report with the existing Python cleaner and starts Next.js. It uses `~/Downloads/service-usage.json` when present and otherwise tries the assignment dataset URL. Set `USAGE_SOURCE_PATH` to use a local copy elsewhere or `PYTHON` to select a Python executable. Set `USAGE_REPORT_PATH` to load an existing report or generate one at a new path. The startup scripts reuse an existing report. To refresh the data, point them at a new output path.
-
-Run `npm test` for Vitest analytics tests, `python -B -m unittest -v` for the cleaner tests, and `npm run build` for the production build. After building, run `npm start` to launch the production server.
-
-### API and metrics
-
-- `GET /api/usage?service=search&startDate=2026-10-24&endDate=2026-10-30` returns totals, daily trends, per-service metrics, degradation comparisons and data quality warnings. Each filter is optional. Service matching is case-insensitive and date bounds are inclusive. Malformed, repeated, unsupported, or reversed filters return HTTP 400. Valid filters with no matching rows return HTTP 200 with `empty: true`, empty chart and table series, zero additive totals, and null undefined metrics. A missing or invalid report returns HTTP 503.
-- Error rates divide summed errors by summed requests. Zero requests yield a null rate. Operational cost sums non-negative, unflagged USD amounts, rounded to cents per row. Daily and per-service latency use the mean of available row-level p95 values, including imputations. This summarizes reported percentiles and does not estimate a request-level percentile.
-- Degradation compares two seven-calendar-day windows ending at the latest date in the full dataset. Service filters limit alert scope. Date filters affect KPI, chart and table metrics. Any strictly higher comparable error rate or mean p95 is flagged. Missing and imputed latency are excluded from both windows, and repeated service-days are excluded from both metrics. Incomplete windows use available service-days, with sample counts in the API. Undefined metrics have a null value and a false increase flag.
-- Data quality counts cover the full dataset. The Python audit carries the details behind coverage and inferred identities.
-
-### With more time
-
-Set service-specific alert thresholds and minimum sample requirements with operations staff. The current strict increase rule is transparent and catches regressions, but small changes in a quiet week can generate noise.
-
+- `npm test` runs analytics tests. `python -B -m unittest -v` runs cleaner tests. `npm run build` checks the production build.
+- With more time, tune service-specific alert thresholds and minimum sample counts to reduce noise from small changes.
